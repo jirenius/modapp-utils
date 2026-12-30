@@ -109,7 +109,8 @@ let measureSlide = function(el, prop, token, cb) {
  */
 export let fade = function(el, opacity, opt = {}) {
 	let callback = opt.callback || null;
-	let origin = el.style.opacity ? Number(el.style.opacity) : 1;
+	let origin = Number(el.style.opacity || 1);
+	if (!Number.isFinite(origin)) origin = 1;
 
 	// Calculate start time relative to start opacity.
 	let duration = (typeof opt.duration == 'number' ? opt.duration : FADE_DURATION) * Math.abs(origin - opacity);

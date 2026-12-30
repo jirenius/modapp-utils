@@ -21,6 +21,28 @@ afterEach(() => {
 	delete globalThis.window;
 });
 
+describe('fade', () => {
+	for (const [ opacity, origin ] of [
+		[ 'var(--alpha)', 1 ],
+		[ '', 1 ],
+		[ undefined, 1 ],
+		[ '0', 0 ],
+		[ '0.5', 0.5 ]
+	]) {
+		it('starts at ' + origin + ' for inline opacity ' + JSON.stringify(opacity), () => {
+			window.getComputedStyle = () => assert.fail('Unexpected computed style lookup');
+			const el = { style: { opacity }};
+			const target = origin === 0 ? 1 : 0;
+			const token = anim.fade(el, target, { duration: 200 });
+			frame(1000);
+			assert.strictEqual(el.style.opacity, origin);
+			frame(1200);
+			assert.strictEqual(el.style.opacity, target);
+			assert.strictEqual(anim.stop(token), false);
+		});
+	}
+});
+
 describe('zero duration', () => {
 	it('finishes a fade on the first frame and calls the callback once', () => {
 		const el = { style: { opacity: '1' }};
