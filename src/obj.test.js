@@ -12,3 +12,20 @@ describe('obj.equal', () => {
 		assert.strictEqual(obj.equal({ '': 1, a: 2 }, { '': 1, a: 3 }), false);
 	});
 });
+
+describe('obj.update', () => {
+	it('supports null-prototype sources, targets and property definitions', () => {
+		const source = Object.assign(Object.create(null), { count: '5' });
+		const target = Object.create(null);
+		const count = Object.assign(Object.create(null), { type: 'number', property: 'total' });
+		obj.update(target, source, { count });
+		assert.strictEqual(target.total, 5);
+	});
+
+	it('copies hasOwnProperty as a regular key and ignores inherited values', () => {
+		const source = Object.create({ count: 10 });
+		source.hasOwnProperty = 'value';
+		const copy = obj.copy(source, { hasOwnProperty: 'string', count: 'number' });
+		assert.deepStrictEqual(copy, { hasOwnProperty: 'value', count: 0 });
+	});
+});

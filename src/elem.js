@@ -19,10 +19,8 @@ export let create = function (tagName, opt) {
 	if (opt) {
 		let o = opt.attributes;
 		if (o) {
-			for (let key in o) {
-				if (o.hasOwnProperty(key)) {
-					el.setAttribute(key, o[key]);
-				}
+			for (const key of Object.keys(o)) {
+				el.setAttribute(key, o[key]);
 			}
 		}
 
@@ -33,10 +31,8 @@ export let create = function (tagName, opt) {
 
 		o = opt.events;
 		if (o) {
-			for (let key in o) {
-				if (o.hasOwnProperty(key)) {
-					el.addEventListener(key, o[key]);
-				}
+			for (const key of Object.keys(o)) {
+				el.addEventListener(key, o[key]);
 			}
 		}
 
@@ -81,10 +77,8 @@ export let remove = function(child, opt) {
 	if (opt) {
 		let o = opt.events;
 		if (o) {
-			for (let key in o) {
-				if (o.hasOwnProperty(key)) {
-					child.removeEventListener(key, o[key]);
-				}
+			for (const key of Object.keys(o)) {
+				child.removeEventListener(key, o[key]);
 			}
 		}
 	}

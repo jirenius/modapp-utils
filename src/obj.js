@@ -214,17 +214,17 @@ let update = function (target, source, def, strict = true) {
 			throw new Error("Invalid definition type: " + d.type);
 		}
 
-		let tkey = d.hasOwnProperty('property') ? d.property : key;
+		let tkey = Object.prototype.hasOwnProperty.call(d, 'property') ? d.property : key;
 
 		// Check if target has any value set. If not, use default.
-		if (!target.hasOwnProperty(tkey)) {
+		if (!Object.prototype.hasOwnProperty.call(target, tkey)) {
 			updated = true;
 			updateObj[tkey] = undefined;
-			target[tkey] = d.hasOwnProperty('default') ? d.default : t.default();
+			target[tkey] = Object.prototype.hasOwnProperty.call(d, 'default') ? d.default : t.default();
 		}
 
 		// Check if source has value for the property. If not, continue to next property.
-		if (!source.hasOwnProperty(key)) {
+		if (!Object.prototype.hasOwnProperty.call(source, key)) {
 			continue;
 		}
 
