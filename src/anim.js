@@ -19,7 +19,7 @@ let animate = function(progress, duration, step, done, token) {
 			start = timestamp - duration * startProgress;
 		}
 
-		progress = (timestamp - start) / duration;
+		progress = duration === 0 ? 1 : (timestamp - start) / duration;
 		if (progress >= 1) {
 			delete token.requestId;
 			return done();
@@ -33,10 +33,9 @@ let animate = function(progress, duration, step, done, token) {
 	return token;
 };
 
-let slideDone = function(el, show, callback) {
+let slideDone = function(el, show, prop, callback) {
 	el.style.opacity = '';
-	el.style.height = '';
-	el.style.width = '';
+	el.style[prop] = '';
 	el.style.overflow = '';
 	el.style.display = show ? '' : 'none';
 	if (callback) {
@@ -77,8 +76,9 @@ let getUnstyledDimensions = function(el, cb) {
 			c[4] = c[0].offsetWidth;
 		}
 
-		// Reset all styles
-		for (let c of cs) {
+		// Restore in reverse so the first snapshot wins for repeated elements.
+		for (let i = cs.length - 1; i >= 0; i--) {
+			let c = cs[i];
 			c[0].style.cssText = c[2];
 		}
 
@@ -134,7 +134,7 @@ export let swipeOut = function(el, direction, opt = {}) {
 	let callback = opt.callback || null;
 	let startProgress = 0;
 	let basePos = 0;
-	let dirDist = direction * (opt.distance || SWIPE_DISTANCE);
+	let dirDist = direction * (typeof opt.distance == 'number' ? opt.distance : SWIPE_DISTANCE);
 	if (opt.reset !== undefined ? opt.reset : true) {
 		el.style.opacity = '';
 		el.style.left = '';
@@ -154,8 +154,9 @@ export let swipeOut = function(el, direction, opt = {}) {
 	let step = function(timestamp) {
 		// Calculate start time relative to start opacity.
 		if (!start) start = timestamp - duration * startProgress;
-		let progress = (timestamp - start) / duration;
+		let progress = duration === 0 ? 1 : (timestamp - start) / duration;
 		if (progress >= 1) {
+			delete token.requestId;
 			el.style.opacity = 0;
 			if (callback) callback();
 			return;
@@ -187,7 +188,7 @@ export let swipeIn = function(el, direction, opt = {}) {
 	let startLeft;
 
 	if (opt.reset !== undefined ? opt.reset : true) {
-		startLeft = -direction * (opt.distance || SWIPE_DISTANCE);
+		startLeft = -direction * (typeof opt.distance == 'number' ? opt.distance : SWIPE_DISTANCE);
 		el.style.opacity = 0;
 	} else {
 		startProgress = el.style.opacity ? parseFloat(el.style.opacity) : 1;
@@ -203,8 +204,9 @@ export let swipeIn = function(el, direction, opt = {}) {
 	let token = {};
 	let step = function(timestamp) {
 		if (start === null) start = timestamp;
-		let progress = startProgress + (timestamp - start) / duration;
+		let progress = duration === 0 ? 1 : startProgress + (timestamp - start) / duration;
 		if (progress >= 1) {
+			delete token.requestId;
 			el.style.opacity = '';
 			el.style.left = '';
 			if (callback) callback();
@@ -296,7 +298,8 @@ let internalSlide = function (hori, el, show, opt = {}) {
 			);
 
 			if (progress === 1) {
-				return slideDone(el, show, opt.callback);
+				delete token.requestId;
+				return slideDone(el, show, prop, opt.callback);
 			}
 
 			target = show
@@ -321,7 +324,7 @@ let internalSlide = function (hori, el, show, opt = {}) {
 				el.style.opacity = show ? p : 1 - p;
 				el.style[prop] = (e * target + (1 - e) * origin) + 'px';
 			},
-			() => slideDone(el, show, opt.callback),
+			() => slideDone(el, show, prop, opt.callback),
 			token
 		);
 	});

@@ -1,30 +1,97 @@
-import { afterEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as anim from './anim.js';
 
-describe('swipeIn', () => {
-	afterEach(() => {
-		delete globalThis.window;
+let frame;
+
+beforeEach(() => {
+	globalThis.window = {
+		requestAnimationFrame(callback) {
+			frame = callback;
+			return 1;
+		},
+		cancelAnimationFrame() {
+			frame = null;
+		}
+	};
+});
+
+afterEach(() => {
+	frame = null;
+	delete globalThis.window;
+});
+
+describe('zero duration', () => {
+	it('finishes a fade on the first frame and calls the callback once', () => {
+		const el = { style: { opacity: '1' }};
+		let calls = 0;
+		const token = anim.fade(el, 0, { duration: 0, callback: () => calls++ });
+		assert.strictEqual(calls, 0);
+		frame(1000);
+		assert.strictEqual(el.style.opacity, 0);
+		assert.strictEqual(calls, 1);
+		assert.strictEqual(anim.stop(token), false);
 	});
 
+	it('finishes a fade when the target opacity already matches', () => {
+		const el = { style: { opacity: '0.5' }};
+		const token = anim.fade(el, 0.5);
+		frame(1000);
+		assert.strictEqual(el.style.opacity, 0.5);
+		assert.strictEqual(anim.stop(token), false);
+	});
+
+	for (const [ name, opacity ] of [[ 'swipeIn', '' ], [ 'swipeOut', 0 ]]) {
+		it('finishes ' + name + ' on the first frame', () => {
+			const el = { style: {}};
+			const token = anim[name](el, 1, { duration: 0 });
+			frame(1000);
+			assert.strictEqual(el.style.opacity, opacity);
+			assert.strictEqual(el.style.left, '');
+			assert.strictEqual(anim.stop(token), false);
+		});
+	}
+
+	it('finishes a slide on the first frame after measurement', () => {
+		const el = { style: {}, offsetHeight: 40, offsetWidth: 100 };
+		const token = anim.slideVertical(el, false, { duration: 0 });
+		frame(1000);
+		frame(1016);
+		assert.strictEqual(el.style.display, 'none');
+		assert.strictEqual(el.style.height, '');
+		assert.strictEqual(anim.stop(token), false);
+	});
+});
+
+describe('swipe distance', () => {
+	for (const [ name, defaultMidpoint ] of [[ 'swipeIn', '-16px' ], [ 'swipeOut', '16px' ]]) {
+		it(name + ' fades without moving when distance is zero', () => {
+			const el = { style: {}};
+			anim[name](el, 1, { duration: 200, distance: 0 });
+			frame(1000);
+			frame(1100);
+			assert.strictEqual(el.style.left, '0px');
+			assert.strictEqual(el.style.opacity, 0.5);
+		});
+
+		it(name + ' defaults to 64px when distance is omitted', () => {
+			const el = { style: {}};
+			anim[name](el, 1, { duration: 200 });
+			frame(1000);
+			frame(1100);
+			assert.strictEqual(el.style.left, defaultMidpoint);
+		});
+	}
+});
+
+describe('swipeIn', () => {
 	for (const direction of [ -1, 1 ]) {
 		it('reverses a swipe from ' + direction * 16 + 'px without jumping', () => {
-			let frame;
-			globalThis.window = {
-				requestAnimationFrame(callback) {
-					frame = callback;
-					return 1;
-				},
-				cancelAnimationFrame() {
-					frame = null;
-				}
-			};
-
 			const el = { style: {}};
 			const token = anim.swipeOut(el, direction, { duration: 200, distance: 64 });
 			frame(1000);
 			frame(1100);
-			anim.stop(token);
+			assert.strictEqual(anim.stop(token), true);
 			assert.strictEqual(el.style.left, direction * 16 + 'px');
 
 			anim.swipeIn(el, -direction, { reset: false, duration: 200 });
@@ -39,4 +106,63 @@ describe('swipeIn', () => {
 			assert.strictEqual(el.style.opacity, '');
 		});
 	}
+});
+
+it('preserves inline styles when a slide is cancelled and restarted in the same frame', () => {
+	const cssText = 'color: red; padding: 8px;';
+	const el = { style: { cssText }, offsetHeight: 40, offsetWidth: 100 };
+	const first = anim.slideVertical(el, true);
+	anim.stop(first);
+	anim.slideVertical(el, false, { duration: 200 });
+
+	frame(1000);
+	assert.strictEqual(el.style.cssText, cssText);
+	assert.strictEqual(el.style.height, '40px');
+	frame(1016);
+	frame(1216);
+	assert.strictEqual(el.style.display, 'none');
+	assert.strictEqual(el.style.cssText, cssText);
+});
+
+for (const [ name, animated, preserved ] of [
+	[ 'slideVertical', 'height', 'width' ],
+	[ 'slideHorizontal', 'width', 'height' ]
+]) {
+	it(name + ' preserves inline ' + preserved + ' on completion', () => {
+		const el = { style: { [preserved]: '75%' }, offsetHeight: 40, offsetWidth: 100 };
+		anim[name](el, false, { duration: 200 });
+		frame(1000);
+		frame(1016);
+		frame(1216);
+		assert.strictEqual(el.style[animated], '');
+		assert.strictEqual(el.style[preserved], '75%');
+
+		// Hiding an already hidden element completes immediately.
+		anim[name](el, false, { reset: false });
+		assert.strictEqual(el.style[preserved], '75%');
+	});
+}
+
+describe('stop', () => {
+	for (const name of [ 'swipeIn', 'swipeOut' ]) {
+		it('returns false once ' + name + ' completes', () => {
+			let active;
+			const token = anim[name]({ style: {}}, 1, {
+				duration: 200,
+				callback: () => {
+					active = anim.stop(token);
+				}
+			});
+			frame(1000);
+			frame(1200);
+			assert.strictEqual(active, false);
+			assert.strictEqual(anim.stop(token), false);
+		});
+	}
+
+	it('returns false when a slide is already at its target', () => {
+		const el = { style: { display: 'none' }};
+		const token = anim.slideVertical(el, false, { reset: false });
+		assert.strictEqual(anim.stop(token), false);
+	});
 });
