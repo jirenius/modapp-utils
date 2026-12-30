@@ -184,10 +184,10 @@ export let swipeOut = function(el, direction, opt = {}) {
 export let swipeIn = function(el, direction, opt = {}) {
 	let callback = opt.callback || null;
 	let startProgress = 0;
-	let dirDist = direction * (opt.distance || SWIPE_DISTANCE);
-	let basePos = -dirDist;
+	let startLeft;
 
 	if (opt.reset !== undefined ? opt.reset : true) {
+		startLeft = -direction * (opt.distance || SWIPE_DISTANCE);
 		el.style.opacity = 0;
 	} else {
 		startProgress = el.style.opacity ? parseFloat(el.style.opacity) : 1;
@@ -195,19 +195,15 @@ export let swipeIn = function(el, direction, opt = {}) {
 			if (callback) callback();
 			return null;
 		}
-		// Set direction distance to the negative of current position
-		dirDist = (el.style.left ? -parseFloat(el.style.left) : 0);
-		// The assumed position from where the swipe animation started
-		basePos = dirDist * startProgress * (2 - startProgress) - dirDist;
+		startLeft = el.style.left ? parseFloat(el.style.left) : 0;
 	}
 
 	let duration = typeof opt.duration == 'number' ? opt.duration : FADE_DURATION;
 	let start = null;
 	let token = {};
 	let step = function(timestamp) {
-		// Calculate start time relative to start opacity.
-		if (!start) start = timestamp - duration * startProgress;
-		let progress = (timestamp - start) / duration;
+		if (start === null) start = timestamp;
+		let progress = startProgress + (timestamp - start) / duration;
 		if (progress >= 1) {
 			el.style.opacity = '';
 			el.style.left = '';
@@ -215,8 +211,10 @@ export let swipeIn = function(el, direction, opt = {}) {
 			return;
 		}
 
+		// Ease from the current offset over the remaining part of the fade.
+		let remaining = (1 - progress) / (1 - startProgress);
 		el.style.opacity = progress;
-		el.style.left = (basePos + dirDist * progress * (2 - progress)) + 'px';
+		el.style.left = (startLeft * remaining * remaining) + 'px';
 		token.requestId = window.requestAnimationFrame(step);
 	}.bind(this);
 

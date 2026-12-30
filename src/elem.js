@@ -83,7 +83,7 @@ export let remove = function(child, opt) {
 		if (o) {
 			for (let key in o) {
 				if (o.hasOwnProperty(key)) {
-					el.removeEventListener(key, o[key]);
+					child.removeEventListener(key, o[key]);
 				}
 			}
 		}
