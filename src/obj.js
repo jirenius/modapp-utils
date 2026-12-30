@@ -183,7 +183,8 @@ const TYPES = {
 };
 
 /**
- * Updates an target object from a source object based upon a definition
+ * Updates a target object from a source object based upon a definition.
+ * In strict mode, validation finishes before any changes are applied.
  * @param {object} target Target object
  * @param {object} source Source object
  * @param {Object.<string, string|func/obj~PropertyDefinition>} def Definition object which is a key/value object where the key is the property and the value is the property type or a property definition.
@@ -198,8 +199,7 @@ let update = function (target, source, def, strict = true) {
 		throw new Error("Invalid definition");
 	}
 
-	let updated = false;
-	let updateObj = {};
+	let pending = new Map();
 
 	for (let key in def) {
 		let d = def[key];
@@ -216,11 +216,9 @@ let update = function (target, source, def, strict = true) {
 
 		let tkey = Object.prototype.hasOwnProperty.call(d, 'property') ? d.property : key;
 
-		// Check if target has any value set. If not, use default.
-		if (!Object.prototype.hasOwnProperty.call(target, tkey)) {
-			updated = true;
-			updateObj[tkey] = undefined;
-			target[tkey] = Object.prototype.hasOwnProperty.call(d, 'default') ? d.default : t.default();
+		// Multiple definitions can map to the same target property.
+		if (!pending.has(tkey) && !Object.prototype.hasOwnProperty.call(target, tkey)) {
+			pending.set(tkey, Object.prototype.hasOwnProperty.call(d, 'default') ? d.default : t.default());
 		}
 
 		// Check if source has value for the property. If not, continue to next property.
@@ -252,14 +250,7 @@ let update = function (target, source, def, strict = true) {
 				d.assert(v);
 			}
 
-			// Check if the property value differs and set it as updated
-			if (target[tkey] !== v) {
-				updated = true;
-				if (!Object.prototype.hasOwnProperty.call(updateObj, tkey)) {
-					updateObj[tkey] = target[tkey];
-				}
-				target[tkey] = v;
-			}
+			pending.set(tkey, v);
 		} catch (ex) {
 			if (strict) {
 				throw ex;
@@ -267,7 +258,20 @@ let update = function (target, source, def, strict = true) {
 		}
 	}
 
-	if (!updated) return null;
+	let updateObj = null;
+	pending.forEach((value, key) => {
+		try {
+			let exists = Object.prototype.hasOwnProperty.call(target, key);
+			let old = exists ? target[key] : undefined;
+			if (exists && old === value) return;
+
+			target[key] = value;
+			if (!updateObj) updateObj = {};
+			updateObj[key] = old;
+		} catch (ex) {
+			if (strict) throw ex;
+		}
+	});
 
 	return updateObj;
 };
