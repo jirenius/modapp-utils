@@ -33,11 +33,15 @@ let animate = function(progress, duration, step, done, token) {
 	return token;
 };
 
-let slideDone = function(el, show, prop, callback) {
+let resetSlideStyles = function(el, show, prop) {
 	el.style.opacity = '';
 	el.style[prop] = '';
 	el.style.overflow = '';
 	el.style.display = show ? '' : 'none';
+};
+
+let slideDone = function(el, show, prop, callback) {
+	resetSlideStyles(el, show, prop);
 	if (callback) {
 		callback();
 	}
@@ -53,38 +57,43 @@ let easeOut = function(p) {
 	return 1 - (1 - p) * (1 - p);
 };
 
-let unstyledCbs = null;
-let getUnstyledDimensions = function(el, cb) {
-	if (unstyledCbs !== null) {
-		unstyledCbs.push([ el, cb, '', 0 ]);
+let getSlideSize = function(el, prop) {
+	// Use the CSS dimension we can write back without adding padding or borders twice.
+	let size = window.getComputedStyle && window.getComputedStyle(el)[prop];
+	if (size && size.endsWith('px')) return parseFloat(size);
+	return prop === 'height' ? el.offsetHeight : el.offsetWidth;
+};
+
+let pendingSlides = null;
+let measureSlide = function(el, prop, token, cb) {
+	let slide = { el, prop, token, cb };
+	if (pendingSlides !== null) {
+		pendingSlides.push(slide);
 		return;
 	}
 
-	unstyledCbs = [[ el, cb, '', 0 ]];
+	pendingSlides = [ slide ];
 	window.requestAnimationFrame(() => {
-		let cs = unstyledCbs;
-		unstyledCbs = null;
-		// Reset all styles
-		for (let c of cs) {
-			c[2] = c[0].style.cssText;
-			c[0].style.cssText = '';
+		let slides = pendingSlides.filter(s => s.token.requestId);
+		pendingSlides = null;
+		// Measure the visible end state with the perpendicular dimension intact.
+		for (let s of slides) {
+			s.cssText = s.el.style.cssText;
+			resetSlideStyles(s.el, true, s.prop);
 		}
 
-		// Check calculated heights
-		for (let c of cs) {
-			c[3] = c[0].offsetHeight;
-			c[4] = c[0].offsetWidth;
+		for (let s of slides) {
+			s.size = getSlideSize(s.el, s.prop);
 		}
 
 		// Restore in reverse so the first snapshot wins for repeated elements.
-		for (let i = cs.length - 1; i >= 0; i--) {
-			let c = cs[i];
-			c[0].style.cssText = c[2];
+		for (let i = slides.length - 1; i >= 0; i--) {
+			let s = slides[i];
+			s.el.style.cssText = s.cssText;
 		}
 
-		// Call all callbacks
-		for (let c of cs) {
-			c[1](c[3], c[4]);
+		for (let s of slides) {
+			s.cb(s.size);
 		}
 	});
 };
@@ -269,17 +278,12 @@ let internalSlide = function (hori, el, show, opt = {}) {
 	let progress = 0;
 	let origin, target, d, e;
 	let reset = opt.reset !== undefined ? opt.reset : true;
-	let f = reset || show
-		? getUnstyledDimensions
-		: (el, cb) => cb(0, 0);
 	let prop = hori ? 'width' : 'height';
-	let offsetProp = hori ? 'offsetWidth' : 'offsetHeight';
 
-	f(el, (unstyledHeight, unstyledWidth) => {
+	let startSlide = dim => {
 		if (!token.requestId) {
 			return;
 		}
-		let dim = hori ? unstyledWidth : unstyledHeight;
 
 		if (reset) {
 			el.style.opacity = show ? 0 : 1;
@@ -309,7 +313,7 @@ let internalSlide = function (hori, el, show, opt = {}) {
 			e = easeOut(progress);
 			d = el.style.display === 'none'
 				? 0
-				: el[offsetProp];
+				: getSlideSize(el, prop);
 			origin = (d - (e * target)) / (1 - e);
 		}
 
@@ -327,8 +331,13 @@ let internalSlide = function (hori, el, show, opt = {}) {
 			() => slideDone(el, show, prop, opt.callback),
 			token
 		);
-	});
+	};
 
+	if (reset || show) {
+		measureSlide(el, prop, token, startSlide);
+	} else {
+		startSlide(0);
+	}
 	return token;
 };
 

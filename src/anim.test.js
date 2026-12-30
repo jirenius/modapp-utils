@@ -108,26 +108,104 @@ describe('swipeIn', () => {
 	}
 });
 
+function slideStyle(style) {
+	// Keep cssText non-enumerable so the snapshot contains only inline properties.
+	return Object.defineProperty(style, 'cssText', {
+		get() {
+			return JSON.stringify(this);
+		},
+		set(value) {
+			for (const key of Object.keys(this)) this[key] = '';
+			Object.assign(this, JSON.parse(value || '{}'));
+		}
+	});
+}
+
 it('preserves inline styles when a slide is cancelled and restarted in the same frame', () => {
-	const cssText = 'color: red; padding: 8px;';
-	const el = { style: { cssText }, offsetHeight: 40, offsetWidth: 100 };
+	const style = slideStyle({ color: 'red', padding: '8px' });
+	const el = { style, offsetHeight: 40, offsetWidth: 100 };
 	const first = anim.slideVertical(el, true);
 	anim.stop(first);
 	anim.slideVertical(el, false, { duration: 200 });
 
 	frame(1000);
-	assert.strictEqual(el.style.cssText, cssText);
+	assert.strictEqual(style.color, 'red');
+	assert.strictEqual(style.padding, '8px');
 	assert.strictEqual(el.style.height, '40px');
 	frame(1016);
 	frame(1216);
 	assert.strictEqual(el.style.display, 'none');
-	assert.strictEqual(el.style.cssText, cssText);
+	assert.strictEqual(style.color, 'red');
+	assert.strictEqual(style.padding, '8px');
 });
 
 for (const [ name, animated, preserved ] of [
 	[ 'slideVertical', 'height', 'width' ],
 	[ 'slideHorizontal', 'width', 'height' ]
 ]) {
+	it(name + ' measures the slide with the inline ' + preserved + ' applied', () => {
+		const style = slideStyle({
+			[animated]: '20px',
+			[preserved]: '100px',
+			display: 'none'
+		});
+		const offset = animated === 'height' ? 'offsetHeight' : 'offsetWidth';
+		const el = {
+			style,
+			get [offset]() {
+				if (style.display === 'none') return 0;
+				if (style[animated]) return parseFloat(style[animated]);
+				return style[preserved] === '100px' ? 440 : 80;
+			}
+		};
+		// A cancelled measurement on the other axis must leave this constraint intact.
+		const other = name === 'slideVertical' ? 'slideHorizontal' : 'slideVertical';
+		anim.stop(anim[other](el, true));
+		anim[name](el, true, { duration: 200 });
+		frame(1000);
+		frame(1016);
+		frame(1116);
+		// At half time the easing curve reaches 75% of the measured size.
+		assert.strictEqual(style[animated], '330px');
+		frame(1216);
+		assert.strictEqual(el[offset], 440);
+	});
+
+	it(name + ' reverses a partially hidden slide without jumping after measurement', () => {
+		const style = slideStyle({});
+		const el = { style };
+		window.getComputedStyle = () => ({ [animated]: style[animated] || '100px' });
+		const token = anim[name](el, false, { duration: 200 });
+		frame(1000);
+		frame(1016);
+		frame(1116);
+		assert.strictEqual(anim.stop(token), true);
+		assert.strictEqual(style[animated], '25px');
+		assert.strictEqual(style.opacity, 0.5);
+
+		anim[name](el, true, { reset: false, duration: 200 });
+		frame(1132);
+		assert.strictEqual(style[animated], '25px');
+		assert.strictEqual(style.opacity, 0.5);
+		frame(1148);
+		assert.strictEqual(style[animated], '25px');
+		assert.strictEqual(style.opacity, 0.5);
+		frame(1248);
+		assert.strictEqual(style[animated], '');
+		assert.strictEqual(style.opacity, '');
+		assert.strictEqual(style.display, '');
+	});
+
+	it(name + ' excludes padding from the animated content-box size', () => {
+		const el = { style: { padding: '10px' }, offsetHeight: 120, offsetWidth: 120 };
+		window.getComputedStyle = () => ({ [animated]: '100px' });
+		anim[name](el, false, { duration: 200 });
+		frame(1000);
+		assert.strictEqual(el.style[animated], '100px');
+		frame(1016);
+		frame(1216);
+	});
+
 	it(name + ' preserves inline ' + preserved + ' on completion', () => {
 		const el = { style: { [preserved]: '75%' }, offsetHeight: 40, offsetWidth: 100 };
 		anim[name](el, false, { duration: 200 });
