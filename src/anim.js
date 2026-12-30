@@ -286,7 +286,8 @@ let internalSlide = function (hori, el, show, opt = {}) {
 			return;
 		}
 
-		if (reset) {
+		// Collapse hidden elements before clearing display on the measurement frame.
+		if (reset || (show && el.style.display === 'none')) {
 			el.style.opacity = show ? 0 : 1;
 			target = show ? dim : 0;
 			origin = show ? 0 : dim;

@@ -165,6 +165,27 @@ for (const [ name, animated, preserved ] of [
 	[ 'slideVertical', 'height', 'width' ],
 	[ 'slideHorizontal', 'width', 'height' ]
 ]) {
+	it(name + ' starts hidden elements collapsed on the measurement frame with reset disabled', () => {
+		const style = slideStyle({ display: 'none' });
+		const el = { style, offsetHeight: 100, offsetWidth: 100 };
+		anim[name](el, true, { reset: false, duration: 200 });
+
+		frame(1000);
+		assert.strictEqual(style.display, '');
+		assert.strictEqual(style[animated], '0px');
+		assert.strictEqual(style.opacity, 0);
+		frame(1016);
+		assert.strictEqual(style[animated], '0px');
+		assert.strictEqual(style.opacity, 0);
+		frame(1116);
+		assert.strictEqual(style[animated], '75px');
+		assert.strictEqual(style.opacity, 0.5);
+		frame(1216);
+		assert.strictEqual(style[animated], '');
+		assert.strictEqual(style.opacity, '');
+		assert.strictEqual(style.display, '');
+	});
+
 	it(name + ' measures the slide with the inline ' + preserved + ' applied', () => {
 		const style = slideStyle({
 			[animated]: '20px',
