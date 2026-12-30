@@ -20,8 +20,8 @@ let equal = function (a, b) {
 	var bk = Object.keys(b).sort();
 
 	if (ak.length != bk.length) return false;
-	for (let i = 0, k;
-		(k = ak[i]); i++) {
+	for (let i = 0; i < ak.length; i++) {
+		const k = ak[i];
 		if (k !== bk[i]) return false;
 
 		if (!equal(a[k], b[k])) {
@@ -255,7 +255,9 @@ let update = function (target, source, def, strict = true) {
 			// Check if the property value differs and set it as updated
 			if (target[tkey] !== v) {
 				updated = true;
-				updateObj[tkey] = target[tkey];
+				if (!Object.prototype.hasOwnProperty.call(updateObj, tkey)) {
+					updateObj[tkey] = target[tkey];
+				}
 				target[tkey] = v;
 			}
 		} catch (ex) {
