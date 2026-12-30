@@ -5,6 +5,12 @@
 const FADE_DURATION = 200;
 const SWIPE_DISTANCE = 64;
 
+let getDuration = function(duration, scale = 1) {
+	if (typeof duration !== 'number') duration = FADE_DURATION;
+	duration *= scale;
+	return Number.isFinite(duration) && duration > 0 ? duration : 0;
+};
+
 let animate = function(progress, duration, step, done, token) {
 	if (progress === 1) {
 		done();
@@ -112,11 +118,9 @@ export let fade = function(el, opacity, opt = {}) {
 	let origin = Number(el.style.opacity || 1);
 	if (!Number.isFinite(origin)) origin = 1;
 
-	// Calculate start time relative to start opacity.
-	let duration = (typeof opt.duration == 'number' ? opt.duration : FADE_DURATION) * Math.abs(origin - opacity);
 	return animate(
 		0,
-		duration,
+		getDuration(opt.duration, Math.abs(origin - opacity)),
 		function(p) {
 			el.style.opacity = p * opacity + (1 - p) * origin;
 		},
@@ -158,7 +162,7 @@ export let swipeOut = function(el, direction, opt = {}) {
 		basePos = (el.style.left ? parseFloat(el.style.left) : 0) - dirDist * startProgress * startProgress;
 	}
 
-	let duration = typeof opt.duration == 'number' ? opt.duration : FADE_DURATION;
+	let duration = getDuration(opt.duration);
 	let start = null;
 	let token = {};
 	let step = function(timestamp) {
@@ -209,7 +213,7 @@ export let swipeIn = function(el, direction, opt = {}) {
 		startLeft = el.style.left ? parseFloat(el.style.left) : 0;
 	}
 
-	let duration = typeof opt.duration == 'number' ? opt.duration : FADE_DURATION;
+	let duration = getDuration(opt.duration);
 	let start = null;
 	let token = {};
 	let step = function(timestamp) {
@@ -279,6 +283,7 @@ let internalSlide = function (hori, el, show, opt = {}) {
 	let progress = 0;
 	let origin, target, d, e;
 	let reset = opt.reset !== undefined ? opt.reset : true;
+	let duration = getDuration(opt.duration);
 	let prop = hori ? 'width' : 'height';
 
 	let startSlide = dim => {
@@ -324,7 +329,7 @@ let internalSlide = function (hori, el, show, opt = {}) {
 
 		animate(
 			progress,
-			typeof opt.duration == 'number' ? opt.duration : FADE_DURATION,
+			duration,
 			p => {
 				e = easeOut(p);
 				el.style.opacity = show ? p : 1 - p;

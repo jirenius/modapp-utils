@@ -85,6 +85,43 @@ describe('zero duration', () => {
 	});
 });
 
+describe('animation duration', () => {
+	for (const [ name, arg ] of [
+		[ 'fade', 0 ],
+		[ 'swipeIn', 1 ],
+		[ 'swipeOut', 1 ],
+		[ 'slideVertical', false ],
+		[ 'slideHorizontal', false ]
+	]) {
+		for (const duration of [ -1, NaN, Infinity, -Infinity ]) {
+			it(name + ' treats ' + duration + ' as zero duration', () => {
+				const el = { style: {}, offsetHeight: 40, offsetWidth: 100 };
+				let calls = 0;
+				const token = anim[name](el, arg, { duration, callback: () => calls++ });
+				if (name.startsWith('slide')) frame(1000); // Measure the element.
+				assert.strictEqual(calls, 0);
+				const step = frame;
+				frame = null;
+				step(1016);
+				assert.strictEqual(calls, 1);
+				assert.strictEqual(frame, null);
+				assert.strictEqual(anim.stop(token), false);
+			});
+		}
+	}
+
+	it('keeps the default duration when omitted and scales it by opacity', () => {
+		const el = { style: { opacity: '0.5' }};
+		const token = anim.fade(el, 0);
+		frame(1000);
+		frame(1050);
+		assert.strictEqual(el.style.opacity, 0.25);
+		frame(1100);
+		assert.strictEqual(el.style.opacity, 0);
+		assert.strictEqual(anim.stop(token), false);
+	});
+});
+
 describe('swipe distance', () => {
 	for (const [ name, defaultMidpoint ] of [[ 'swipeIn', '-16px' ], [ 'swipeOut', '16px' ]]) {
 		it(name + ' fades without moving when distance is zero', () => {
