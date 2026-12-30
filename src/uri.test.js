@@ -1,27 +1,27 @@
+import { afterEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
 import * as uri from './uri.js';
 
 describe('uri', () => {
 
-	let setSearch = function(val) {
-		global.window = Object.create(window);
-		Object.defineProperty(window, 'location', {
-			writable: true,
-			value: {
-				search: val
-			}
-		});
-	};
+	function setSearch(search) {
+		globalThis.window = { location: { search }};
+	}
+
+	afterEach(() => {
+		delete globalThis.window;
+	});
 
 	describe('getQuery', () => {
 
 		it('parses single level single value: ?foo=bar', () => {
 			setSearch("?foo=bar");
-			expect(uri.getQuery()).toEqual({ "foo": "bar" });
+			assert.deepStrictEqual(uri.getQuery(), { foo: "bar" });
 		});
 
 		it('parses single level multiple values: ?foo=bar&boo=far', () => {
 			setSearch("?foo=bar&boo=far");
-			expect(uri.getQuery()).toEqual({
+			assert.deepStrictEqual(uri.getQuery(), {
 				foo: "bar",
 				boo: "far"
 			});
@@ -29,7 +29,7 @@ describe('uri', () => {
 
 		it('parses multiple level values: ?foo.foofoo=1&foo.foobar=2', () => {
 			setSearch("?foo.foofoo=1&foo.foobar=2");
-			expect(uri.getQuery()).toEqual({
+			assert.deepStrictEqual(uri.getQuery(), {
 				foo: {
 					foofoo: "1",
 					foobar: "2"
@@ -39,7 +39,7 @@ describe('uri', () => {
 
 		it('parses namespaced values: ?foo.foofoo=1&foo.foobar=2&bar=3', () => {
 			setSearch("?foo.foofoo=1&foo.foobar=2&bar=3");
-			expect(uri.getQuery('foo')).toEqual({
+			assert.deepStrictEqual(uri.getQuery('foo'), {
 				foofoo: "1",
 				foobar: "2"
 			});
