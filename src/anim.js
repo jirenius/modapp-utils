@@ -5,6 +5,12 @@
 const FADE_DURATION = 200;
 const SWIPE_DISTANCE = 64;
 
+let getDuration = function(duration, scale = 1) {
+	if (typeof duration !== 'number') duration = FADE_DURATION;
+	duration *= scale;
+	return Number.isFinite(duration) && duration > 0 ? duration : 0;
+};
+
 let animate = function(progress, duration, step, done, token) {
 	if (progress === 1) {
 		done();
@@ -19,7 +25,7 @@ let animate = function(progress, duration, step, done, token) {
 			start = timestamp - duration * startProgress;
 		}
 
-		progress = (timestamp - start) / duration;
+		progress = duration === 0 ? 1 : (timestamp - start) / duration;
 		if (progress >= 1) {
 			delete token.requestId;
 			return done();
@@ -33,12 +39,15 @@ let animate = function(progress, duration, step, done, token) {
 	return token;
 };
 
-let slideDone = function(el, show, callback) {
+let resetSlideStyles = function(el, show, prop) {
 	el.style.opacity = '';
-	el.style.height = '';
-	el.style.width = '';
+	el.style[prop] = '';
 	el.style.overflow = '';
 	el.style.display = show ? '' : 'none';
+};
+
+let slideDone = function(el, show, prop, callback) {
+	resetSlideStyles(el, show, prop);
 	if (callback) {
 		callback();
 	}
@@ -54,37 +63,43 @@ let easeOut = function(p) {
 	return 1 - (1 - p) * (1 - p);
 };
 
-let unstyledCbs = null;
-let getUnstyledDimensions = function(el, cb) {
-	if (unstyledCbs !== null) {
-		unstyledCbs.push([ el, cb, '', 0 ]);
+let getSlideSize = function(el, prop) {
+	// Use the CSS dimension we can write back without adding padding or borders twice.
+	let size = window.getComputedStyle && window.getComputedStyle(el)[prop];
+	if (size && size.endsWith('px')) return parseFloat(size);
+	return prop === 'height' ? el.offsetHeight : el.offsetWidth;
+};
+
+let pendingSlides = null;
+let measureSlide = function(el, prop, token, cb) {
+	let slide = { el, prop, token, cb };
+	if (pendingSlides !== null) {
+		pendingSlides.push(slide);
 		return;
 	}
 
-	unstyledCbs = [[ el, cb, '', 0 ]];
+	pendingSlides = [ slide ];
 	window.requestAnimationFrame(() => {
-		let cs = unstyledCbs;
-		unstyledCbs = null;
-		// Reset all styles
-		for (let c of cs) {
-			c[2] = c[0].style.cssText;
-			c[0].style.cssText = '';
+		let slides = pendingSlides.filter(s => s.token.requestId);
+		pendingSlides = null;
+		// Measure the visible end state with the perpendicular dimension intact.
+		for (let s of slides) {
+			s.cssText = s.el.style.cssText;
+			resetSlideStyles(s.el, true, s.prop);
 		}
 
-		// Check calculated heights
-		for (let c of cs) {
-			c[3] = c[0].offsetHeight;
-			c[4] = c[0].offsetWidth;
+		for (let s of slides) {
+			s.size = getSlideSize(s.el, s.prop);
 		}
 
-		// Reset all styles
-		for (let c of cs) {
-			c[0].style.cssText = c[2];
+		// Restore in reverse so the first snapshot wins for repeated elements.
+		for (let i = slides.length - 1; i >= 0; i--) {
+			let s = slides[i];
+			s.el.style.cssText = s.cssText;
 		}
 
-		// Call all callbacks
-		for (let c of cs) {
-			c[1](c[3], c[4]);
+		for (let s of slides) {
+			s.cb(s.size);
 		}
 	});
 };
@@ -100,13 +115,12 @@ let getUnstyledDimensions = function(el, cb) {
  */
 export let fade = function(el, opacity, opt = {}) {
 	let callback = opt.callback || null;
-	let origin = el.style.opacity ? Number(el.style.opacity) : 1;
+	let origin = Number(el.style.opacity || 1);
+	if (!Number.isFinite(origin)) origin = 1;
 
-	// Calculate start time relative to start opacity.
-	let duration = (typeof opt.duration == 'number' ? opt.duration : FADE_DURATION) * Math.abs(origin - opacity);
 	return animate(
 		0,
-		duration,
+		getDuration(opt.duration, Math.abs(origin - opacity)),
 		function(p) {
 			el.style.opacity = p * opacity + (1 - p) * origin;
 		},
@@ -134,7 +148,7 @@ export let swipeOut = function(el, direction, opt = {}) {
 	let callback = opt.callback || null;
 	let startProgress = 0;
 	let basePos = 0;
-	let dirDist = direction * (opt.distance || SWIPE_DISTANCE);
+	let dirDist = direction * (typeof opt.distance == 'number' ? opt.distance : SWIPE_DISTANCE);
 	if (opt.reset !== undefined ? opt.reset : true) {
 		el.style.opacity = '';
 		el.style.left = '';
@@ -148,14 +162,15 @@ export let swipeOut = function(el, direction, opt = {}) {
 		basePos = (el.style.left ? parseFloat(el.style.left) : 0) - dirDist * startProgress * startProgress;
 	}
 
-	let duration = typeof opt.duration == 'number' ? opt.duration : FADE_DURATION;
+	let duration = getDuration(opt.duration);
 	let start = null;
 	let token = {};
 	let step = function(timestamp) {
 		// Calculate start time relative to start opacity.
 		if (!start) start = timestamp - duration * startProgress;
-		let progress = (timestamp - start) / duration;
+		let progress = duration === 0 ? 1 : (timestamp - start) / duration;
 		if (progress >= 1) {
+			delete token.requestId;
 			el.style.opacity = 0;
 			if (callback) callback();
 			return;
@@ -184,10 +199,10 @@ export let swipeOut = function(el, direction, opt = {}) {
 export let swipeIn = function(el, direction, opt = {}) {
 	let callback = opt.callback || null;
 	let startProgress = 0;
-	let dirDist = direction * (opt.distance || SWIPE_DISTANCE);
-	let basePos = -dirDist;
+	let startLeft;
 
 	if (opt.reset !== undefined ? opt.reset : true) {
+		startLeft = -direction * (typeof opt.distance == 'number' ? opt.distance : SWIPE_DISTANCE);
 		el.style.opacity = 0;
 	} else {
 		startProgress = el.style.opacity ? parseFloat(el.style.opacity) : 1;
@@ -195,28 +210,27 @@ export let swipeIn = function(el, direction, opt = {}) {
 			if (callback) callback();
 			return null;
 		}
-		// Set direction distance to the negative of current position
-		dirDist = (el.style.left ? -parseFloat(el.style.left) : 0);
-		// The assumed position from where the swipe animation started
-		basePos = dirDist * startProgress * (2 - startProgress) - dirDist;
+		startLeft = el.style.left ? parseFloat(el.style.left) : 0;
 	}
 
-	let duration = typeof opt.duration == 'number' ? opt.duration : FADE_DURATION;
+	let duration = getDuration(opt.duration);
 	let start = null;
 	let token = {};
 	let step = function(timestamp) {
-		// Calculate start time relative to start opacity.
-		if (!start) start = timestamp - duration * startProgress;
-		let progress = (timestamp - start) / duration;
+		if (start === null) start = timestamp;
+		let progress = duration === 0 ? 1 : startProgress + (timestamp - start) / duration;
 		if (progress >= 1) {
+			delete token.requestId;
 			el.style.opacity = '';
 			el.style.left = '';
 			if (callback) callback();
 			return;
 		}
 
+		// Ease from the current offset over the remaining part of the fade.
+		let remaining = (1 - progress) / (1 - startProgress);
 		el.style.opacity = progress;
-		el.style.left = (basePos + dirDist * progress * (2 - progress)) + 'px';
+		el.style.left = (startLeft * remaining * remaining) + 'px';
 		token.requestId = window.requestAnimationFrame(step);
 	}.bind(this);
 
@@ -269,19 +283,16 @@ let internalSlide = function (hori, el, show, opt = {}) {
 	let progress = 0;
 	let origin, target, d, e;
 	let reset = opt.reset !== undefined ? opt.reset : true;
-	let f = reset || show
-		? getUnstyledDimensions
-		: (el, cb) => cb(0, 0);
+	let duration = getDuration(opt.duration);
 	let prop = hori ? 'width' : 'height';
-	let offsetProp = hori ? 'offsetWidth' : 'offsetHeight';
 
-	f(el, (unstyledHeight, unstyledWidth) => {
+	let startSlide = dim => {
 		if (!token.requestId) {
 			return;
 		}
-		let dim = hori ? unstyledWidth : unstyledHeight;
 
-		if (reset) {
+		// Collapse hidden elements before clearing display on the measurement frame.
+		if (reset || (show && el.style.display === 'none')) {
 			el.style.opacity = show ? 0 : 1;
 			target = show ? dim : 0;
 			origin = show ? 0 : dim;
@@ -298,7 +309,8 @@ let internalSlide = function (hori, el, show, opt = {}) {
 			);
 
 			if (progress === 1) {
-				return slideDone(el, show, opt.callback);
+				delete token.requestId;
+				return slideDone(el, show, prop, opt.callback);
 			}
 
 			target = show
@@ -308,7 +320,7 @@ let internalSlide = function (hori, el, show, opt = {}) {
 			e = easeOut(progress);
 			d = el.style.display === 'none'
 				? 0
-				: el[offsetProp];
+				: getSlideSize(el, prop);
 			origin = (d - (e * target)) / (1 - e);
 		}
 
@@ -317,17 +329,22 @@ let internalSlide = function (hori, el, show, opt = {}) {
 
 		animate(
 			progress,
-			typeof opt.duration == 'number' ? opt.duration : FADE_DURATION,
+			duration,
 			p => {
 				e = easeOut(p);
 				el.style.opacity = show ? p : 1 - p;
 				el.style[prop] = (e * target + (1 - e) * origin) + 'px';
 			},
-			() => slideDone(el, show, opt.callback),
+			() => slideDone(el, show, prop, opt.callback),
 			token
 		);
-	});
+	};
 
+	if (reset || show) {
+		measureSlide(el, prop, token, startSlide);
+	} else {
+		startSlide(0);
+	}
 	return token;
 };
 

@@ -20,8 +20,8 @@ let equal = function (a, b) {
 	var bk = Object.keys(b).sort();
 
 	if (ak.length != bk.length) return false;
-	for (let i = 0, k;
-		(k = ak[i]); i++) {
+	for (let i = 0; i < ak.length; i++) {
+		const k = ak[i];
 		if (k !== bk[i]) return false;
 
 		if (!equal(a[k], b[k])) {
@@ -183,7 +183,8 @@ const TYPES = {
 };
 
 /**
- * Updates an target object from a source object based upon a definition
+ * Updates a target object from a source object based upon a definition.
+ * In strict mode, validation finishes before any changes are applied.
  * @param {object} target Target object
  * @param {object} source Source object
  * @param {Object.<string, string|func/obj~PropertyDefinition>} def Definition object which is a key/value object where the key is the property and the value is the property type or a property definition.
@@ -198,8 +199,7 @@ let update = function (target, source, def, strict = true) {
 		throw new Error("Invalid definition");
 	}
 
-	let updated = false;
-	let updateObj = {};
+	let pending = new Map();
 
 	for (let key in def) {
 		let d = def[key];
@@ -214,17 +214,15 @@ let update = function (target, source, def, strict = true) {
 			throw new Error("Invalid definition type: " + d.type);
 		}
 
-		let tkey = d.hasOwnProperty('property') ? d.property : key;
+		let tkey = Object.prototype.hasOwnProperty.call(d, 'property') ? d.property : key;
 
-		// Check if target has any value set. If not, use default.
-		if (!target.hasOwnProperty(tkey)) {
-			updated = true;
-			updateObj[tkey] = undefined;
-			target[tkey] = d.hasOwnProperty('default') ? d.default : t.default();
+		// Multiple definitions can map to the same target property.
+		if (!pending.has(tkey) && !Object.prototype.hasOwnProperty.call(target, tkey)) {
+			pending.set(tkey, Object.prototype.hasOwnProperty.call(d, 'default') ? d.default : t.default());
 		}
 
 		// Check if source has value for the property. If not, continue to next property.
-		if (!source.hasOwnProperty(key)) {
+		if (!Object.prototype.hasOwnProperty.call(source, key)) {
 			continue;
 		}
 
@@ -252,12 +250,7 @@ let update = function (target, source, def, strict = true) {
 				d.assert(v);
 			}
 
-			// Check if the property value differs and set it as updated
-			if (target[tkey] !== v) {
-				updated = true;
-				updateObj[tkey] = target[tkey];
-				target[tkey] = v;
-			}
+			pending.set(tkey, v);
 		} catch (ex) {
 			if (strict) {
 				throw ex;
@@ -265,7 +258,20 @@ let update = function (target, source, def, strict = true) {
 		}
 	}
 
-	if (!updated) return null;
+	let updateObj = null;
+	pending.forEach((value, key) => {
+		try {
+			let exists = Object.prototype.hasOwnProperty.call(target, key);
+			let old = exists ? target[key] : undefined;
+			if (exists && old === value) return;
+
+			target[key] = value;
+			if (!updateObj) updateObj = {};
+			updateObj[key] = old;
+		} catch (ex) {
+			if (strict) throw ex;
+		}
+	});
 
 	return updateObj;
 };

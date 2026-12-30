@@ -25,18 +25,25 @@ let getQuery = function(namespace) {
 		if (!key.startsWith(namespace)) continue;
 		key = key.substr(namespace.length);
 
-		var parts = decodeURIComponent(key).split('.');
+		var parts = key.split('.');
+		if (parts.indexOf('__proto__') !== -1) continue;
+
 		var o = params;
 		for (var i = 0; i < parts.length; i++) {
 			part = parts[i];
 			if (!part) continue;
 
-			if (i == parts.length - 1) {
-				o[part] = decodeURIComponent(match[2]);
-			} else {
-				if (typeof o[part] !== 'object') o[part] = {};
-				o = o[part];
+			var last = i === parts.length - 1;
+			if (last || !Object.prototype.hasOwnProperty.call(o, part) || typeof o[part] !== 'object') {
+				// Define own properties without invoking inherited setters.
+				Object.defineProperty(o, part, {
+					value: last ? decodeURIComponent(match[2]) : {},
+					writable: true,
+					enumerable: true,
+					configurable: true
+				});
 			}
+			if (!last) o = o[part];
 		}
 	}
 
